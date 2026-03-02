@@ -1,0 +1,149 @@
+services:
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  postgres_sncf:
+    image: postgres:17
+    container_name: postgres_sncf
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}"]
+      interval: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: christophe@dev.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    depends_on:
+      - postgres_sncf
+
+
+  airflow-init:
+    image: apache/airflow:2.8.0
+    container_name: airflow-init
+    depends_on:
+      postgres_sncf:
+        condition: service_healthy
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_sncf/${POSTGRES_DB}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["airflow db init && airflow users create --username admin --password admin --firstname Christophe --lastname Dev --role Admin --email christophe@dev.com"]
+    restart: "no"
+
+  airflow-webserver:
+    image: apache/airflow:2.8.0
+    container_name: airflow-webserver
+    depends_on:
+      postgres_sncf:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_sncf/${POSTGRES_DB}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./data:/opt/airflow/data
+    command: webserver
+    restart: unless-stopped
+
+  airflow-scheduler:
+    image: apache/airflow:2.8.0
+    container_name: airflow-scheduler
+    depends_on:
+      postgres_sncf:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_sncf/${POSTGRES_DB}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./data:/opt/airflow/data
+    command: scheduler
+    restart: unless-stopped
+
+  spark-master:
+    build: ./spark 
+    container_name: spark-master
+    ports:
+      - "8090:8080"
+      - "7077:7077"
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["/opt/spark/bin/spark-class org.apache.spark.deploy.master.Master"]
+    volumes:
+      - ./spark/jobs:/opt/spark-jobs
+      - ./data:/opt/data
+
+  spark-worker:
+    build: ./spark 
+    container_name: spark-worker
+    depends_on:
+      - spark-master
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["/opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077"]
+    volumes:
+      - ./spark/jobs:/opt/spark-jobs
+      - ./data:/opt/data
+
+  streamlit:
+    build: ./streamlit
+    container_name: streamlit
+    ports:
+      - "8501:8501"
+    depends_on:
+      - postgres_sncf
+    environment:
+      DB_HOST: postgres_sncf
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+  dbt:
+    image: ghcr.io/dbt-labs/dbt-postgres:1.7.0
+    container_name: dbt
+    depends_on:
+      - postgres_sncf
+    environment:
+      DBT_PROFILES_DIR: /dbt
+      DBT_HOST: postgres_sncf
+      DBT_PORT: 5432
+      DBT_USER: ${POSTGRES_USER}
+      DBT_PASSWORD: ${POSTGRES_PASSWORD}
+      DBT_DBNAME: ${POSTGRES_DB}
+    volumes:
+      - ./dbt:/dbt
+    working_dir: /dbt
+    entrypoint: [ "tail", "-f", "/dev/null" ]
+volumes:
+  minio_data:
+  postgres_data:

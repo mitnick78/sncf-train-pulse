@@ -1,0 +1,23 @@
+sncf_train_pulse:
+  outputs:
+    dev:
+      type: postgres
+      threads: 4
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER', 'sncf') }}"
+      pass: "{{ env_var('DBT_PASSWORD', 'sncf123') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'sncf_data') }}"
+      schema: dev
+
+    prod:
+      type: postgres
+      threads: 4
+      host: "{{ env_var('DBT_HOST') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | int }}"
+      user: "{{ env_var('DBT_USER') }}"
+      pass: "{{ env_var('DBT_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_DBNAME') }}"
+      schema: prod
+
+  target: dev

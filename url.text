@@ -1,0 +1,12 @@
+Airflow → http://localhost:8080 (admin/admin)
+MinIO Console → http://localhost:9001 (admin/password123)
+Spark UI → http://localhost:8090
+Streamlit → http://localhost:8501
+
+
+
+
+save =  docker exec spark-master /opt/spark/bin/spark-submit --master spark://spark-master:7077 --packages org.postgresql:postgresql:42.6.0 /opt/spark-jobs/clean_tgv_data.py
+test configuration dbt -> bdd : docker exec -it dbt dbt debug --project-dir /dbt/sncf_train_pulse --profiles-dir /dbt
+
+lancer spark =  docker exec spark-master /opt/spark/bin/spark-submit /opt/spark-jobs/clean_tgv_data.pyclear

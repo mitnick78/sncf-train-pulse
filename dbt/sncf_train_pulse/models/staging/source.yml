@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: sncf
+    database: sncf_data
+    schema: public
+    tables:
+      - name: kpis_tgv
+        description: "KPIs mensuels TGV chargés par Spark"
